@@ -1,7 +1,7 @@
 """Servidor MCP de PubMed (NCBI E-utilities).
 
 Usa esearch (buscar PMIDs), esummary (metadatos breves), efetch (abstract, MeSH) y, para el
-texto completo: PubMed Central (elink + efetch db=pmc), Europe PMC y Unpaywall (PDF abiertos).
+texto completo: PubMed Central (esummary + efetch db=pmc), Europe PMC y Unpaywall (PDF abiertos).
 Variables de entorno opcionales: NCBI_API_KEY, NCBI_EMAIL y UNPAYWALL_EMAIL (Unpaywall exige un correo).
 Transporte stdio: stdout es el canal MCP, así que los logs van a stderr.
 """
@@ -435,13 +435,23 @@ def _identificar(articulo: str) -> dict:
     raise ToolError("Indica un PMID (solo dígitos), un PMCID (p. ej. PMC12581046) o un DOI (10.xxxx/…).")
 
 
+def pmc_de_esummary(data: dict, pmid: str) -> str | None:
+    """Número PMC (sin el prefijo «PMC») de la respuesta de esummary de PubMed, o None si no está en PMC."""
+    articulo = (data.get("result") or {}).get(str(pmid)) or {}
+    for a in articulo.get("articleids") or []:
+        valor = str(a.get("value", ""))
+        if a.get("idtype") == "pmc" and valor.upper().startswith("PMC") and valor[3:].isdigit():
+            return valor[3:]
+    return None
+
+
 def _desde_pmc(ids: dict, intentos: list[str]) -> dict | None:
     if "pmcid" in ids:
         numero = ids["pmcid"][3:]
     elif "pmid" in ids:
-        data = _get("elink", {"dbfrom": "pubmed", "db": "pmc", "linkname": "pubmed_pmc", "id": ids["pmid"], "retmode": "json"})
-        enlaces = (data.get("linksets") or [{}])[0].get("linksetdbs") or []
-        numero = str(enlaces[0]["links"][0]) if enlaces and enlaces[0].get("links") else None
+        # esummary de PubMed trae el PMCID entre sus articleids (elink pubmed_pmc dejó de dar enlaces en 2026-12).
+        data = _get("esummary", {"id": ids["pmid"], "retmode": "json"})
+        numero = pmc_de_esummary(data, ids["pmid"])
         if not numero:
             intentos.append("PubMed Central: el artículo no está")
             return None

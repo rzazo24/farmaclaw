@@ -282,3 +282,14 @@ def test_el_servidor_de_pubmed_no_carga_pypdf_al_arrancar():
               "print('pypdf' in sys.modules)")
     salida = subprocess.run([sys.executable, "-c", codigo], cwd=raiz, capture_output=True, text=True)
     assert salida.stdout.strip() == "False", salida.stderr[-500:]
+
+
+def test_pmc_de_esummary():
+    data = {"result": {"uids": ["41177553"], "41177553": {"articleids": [
+        {"idtype": "pubmed", "value": "41177553"},
+        {"idtype": "pmc", "value": "PMC12581046"},
+        {"idtype": "pmcid", "value": "pmc-id: PMC12581046;"},
+        {"idtype": "doi", "value": "10.1136/bmjophth-2025-002509"}]}}}
+    assert pubmed.pmc_de_esummary(data, "41177553") == "12581046"
+    assert pubmed.pmc_de_esummary({"result": {"7202185": {"articleids": [{"idtype": "pubmed", "value": "7202185"}]}}}, "7202185") is None
+    assert pubmed.pmc_de_esummary({}, "1") is None
